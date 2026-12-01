@@ -27,7 +27,6 @@ const webpackBundleTracker = require('webpack-bundle-tracker');
 // KEEPER
 const dotenv = require('dotenv').config({ path: '../../../conf/.env' });
 const SERVICE_URL = process.env.SEAFILE_SERVER_PROTOCOL + '://' + process.env.SEAFILE_SERVER_HOSTNAME;
-console.log(process.env)
 console.log(SERVICE_URL)
 
 const ForkTsCheckerWebpackPlugin =
