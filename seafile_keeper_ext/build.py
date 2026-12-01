@@ -424,7 +424,6 @@ class EnvManager(object):
             'system/postfix.main.cf@background': _join('/etc', 'postfix', 'main.cf'),
             'system/nagios.keeper.cfg': _join('/usr', 'local', 'nagios', 'libexec', 'seafile.cfg'),
             'system/nginx.conf': _join('/etc', 'nginx', 'nginx.conf'),
-           'system/phpmyadmin.conf': _join('/etc', 'nginx', 'snippets', 'phpmyadmin.conf'),
             'system/clamd.conf': _join('/etc', 'clamav', 'clamd.conf'),
             'system/clamav-daemon.service': _join('/lib', 'systemd', 'system', 'clamav-daemon.service')
         }
@@ -442,12 +441,6 @@ class EnvManager(object):
 
         self.django_admin_link = _join('/usr', 'local', 'bin', 'django-admin')
         self.django_admin_path= _join(os.path.realpath(self.install_path), 'seahub', 'thirdpart', 'bin', 'django-admin')
-
-        self.assets_app_link = _join(os.path.realpath(self.install_path), 'seahub', 'media', 'assets', 'scripts', 'app')
-        self.assets_app_dir = _join(os.path.realpath(self.install_path), 'seahub', 'static', 'scripts', 'app')
-
-        self.assets_sysadmin_app_link = _join(os.path.realpath(self.install_path), 'seahub', 'media', 'assets', 'scripts', 'sysadmin-app')
-        self.assets_sysadmin_app_dir = _join(os.path.realpath(self.install_path), 'seahub', 'static', 'scripts', 'sysadmin-app')
 
         self.keeper_service_link = _join('/usr', 'local', 'bin', 'keeper-service')
         self.keeper_service_path= _join(self.top_dir, 'scripts', 'keeper-service.sh')
@@ -700,7 +693,6 @@ def deploy_ext():
     deploy_dir('seafile-server-latest')
 
     # redeploy selected files with expantion (i.e. with props in them) in seafile-server-latest
-    deploy_file('seafile-server-latest/seafile.sh', expand=True)
     for path in (
       'Makefile', 
       'seahub/settings.py', 
@@ -708,8 +700,6 @@ def deploy_ext():
       'frontend/src/bloxberg-certificate.js',
       'keeper/cdc/generate_cdc.sh',
       'keeper/cdc/cdc_manager.py',
-      'keeper/tests/run_tests.sh',
-      'keeper/tests/test_archiving.py',
       'keeper/catalog/templates/catalog.html' ): 
       deploy_file('seafile-server-latest/seahub/' + path, expand=True)
 
@@ -726,13 +716,7 @@ def deploy_ext():
     src_dir = _join('seafile-server-latest', 'seahub', 'media', 'assets', 'frontend')
     Utils.info(f"Deploy {src_dir} dir...")
     deploy_dir(src_dir)
-    
-    
-    # TODO: remove, should be fixed in 6.3.12
-    do_links((
-        (env_mgr.assets_app_link, env_mgr.assets_app_dir),
-        (env_mgr.assets_sysadmin_app_link, env_mgr.assets_sysadmin_app_dir),
-    ))
+
 
     ### set chown and permissions for target dirs (ext related)
     group=keep_ini.get('system', '__OS_GROUP__')
@@ -796,7 +780,6 @@ def deploy_system_conf():
 
     # deploy common confs
     deploy_file('system/nginx.conf', expand=True)
-    deploy_file('system/phpmyadmin.conf', expand=True)
     deploy_file('system/10-rsyslogd-remote.conf', expand=True)
     deploy_file('system/my.cnf', expand=True)
     deploy_file('system/nagios.keeper.cfg',expand=True)
