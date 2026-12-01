@@ -15,7 +15,7 @@ from .endpoints.send_upload_link_email import SendUploadLinkView
 from .endpoints.sso.client_sso_link import ClientSSOLink
 
 # KEEPER
-from .views_keeper import CatalogView, BloxbergView, AddDoiView, ArchiveLib, \
+from .views_keeper import BloxbergView, AddDoiView, ArchiveLib, \
     CanCertify, CanArchive, LibraryDetailsView, ArchiveMetadata, \
     MPGInstitutes, CatalogReactView, \
     BloxbergPdfView, BloxbergMetadataJsonView
@@ -109,7 +109,6 @@ urlpatterns = [
     re_path(r'^repos/(?P<repo_id>[-0-9-a-f]{36})/fileops/move/$', OpMoveView.as_view(), name="api2-fileops-move"),
     # KEEPER
     # Project Catalog
-    re_path(r'^catalog/$', CatalogView.as_view()),
     re_path(r'^project-catalog/$', CatalogReactView.as_view(), name='project_catalog'),
 
     # Bloxberg

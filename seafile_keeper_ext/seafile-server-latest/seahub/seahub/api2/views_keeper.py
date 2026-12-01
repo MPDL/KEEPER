@@ -14,7 +14,6 @@ from seahub.utils.repo import is_repo_owner
 from seahub.options.models import UserOptions, CryptoOptionNotSetError
 from seaserv import seafile_api
 
-from keeper.catalog.catalog_manager import get_catalog, add_landing_page_entry
 from keeper.bloxberg.bloxberg_manager import generate_certify_payload, \
     get_file_by_path, hash_file, hash_library, create_bloxberg_certificate, \
     get_md_json, decode_metadata, request_create_bloxberg_certificate, \
@@ -81,40 +80,6 @@ def project_catalog_starter(request):
     })
 
 
-def can_access_catalog(request):
-    """
-    The project catalog is visible from MPG IP ranges only (always in DEBUG mode).
-    """
-    can_access = DEBUG
-    if not can_access:
-        remote_addr = request.META.get('HTTP_X_FORWARDED_FOR', request.META.get('REMOTE_ADDR'))
-        # HTTP_X_FORWARDED_FOR now contains full proxy chain: if 2 IPs here, take first one!! (client)
-        if remote_addr:
-            s = [ip.strip() for ip in remote_addr.split(",")]
-            remote_addr = s.pop(0)
-            if remote_addr:
-                for allowed_ip_prefix in allowed_ip_prefixes:
-                    if remote_addr.startswith(allowed_ip_prefix):
-                        can_access = True
-                        break
-                if not can_access and is_in_mpg_ip_range(remote_addr):
-                    can_access = True
-    return can_access
-
-
-class CatalogView(APIView):
-    """
-    Returns Keeper Catalog.
-    """
-    @json_response
-    def get(self, request):
-        # same access rule as the project catalog page (MPG IP ranges)
-        if not can_access_catalog(request):
-            return api_error(status.HTTP_403_FORBIDDEN, 'Permission denied.')
-        catalog = get_catalog()
-        return catalog
-
-
 class CatalogReactView(APIView):
     """
     Returns Keeper Catalog.
@@ -123,7 +88,22 @@ class CatalogReactView(APIView):
     def post(self, request):
 
         # check access
-        if not can_access_catalog(request):
+        can_access = DEBUG
+        if not can_access:
+            remote_addr = request.META.get('HTTP_X_FORWARDED_FOR', request.META.get('REMOTE_ADDR'))
+            # HTTP_X_FORWARDED_FOR now contains full proxy chain: if 2 IPs here, take first one!! (client)
+            if remote_addr:
+                s = [ip.strip() for ip in remote_addr.split(",")]
+                remote_addr = s.pop(0)
+                if remote_addr:
+                    for allowed_ip_prefix in allowed_ip_prefixes:
+                        if remote_addr.startswith(allowed_ip_prefix):
+                            can_access = True
+                            break
+                    if not can_access and is_in_mpg_ip_range(remote_addr):
+                        can_access = True
+
+        if not can_access:
             return {"is_access_denied": True}
 
         facets = {}
