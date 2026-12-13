@@ -162,16 +162,48 @@ function check_and_exit_keeper_archiving_running () {
 }
 
 
+ES_CONTAINER="es"
+ES_PORT=9200
+
 function get_elastic_container_id () {
-    RES=$(sudo docker ps -f ancestor=${__ES_IMAGE_NAME__} -q)
+    # by name, not by image: the image name in the ini changes with every Elasticsearch update
+    RES=$(sudo docker ps -f "name=^/?${ES_CONTAINER}$" -q)
     echo $RES
 }
 
+# Restrict the published Elasticsearch port to the nodes listed in the ini key ${__ES_ALLOWED_IPS__}
+# (space separated IPv4 addresses; empty = this node only).
+# Write the key only as ${...} in this file: build.py expands every other occurrence on deploy.
+# Docker's published ports bypass the INPUT chain (ufw), therefore DOCKER-USER is used.
+function protect_elastic_port () {
+    if [ -z "${__ES_ALLOWED_IPS__+x}" ]; then
+        warn "\${__ES_ALLOWED_IPS__} is not set in ${PROPERTIES_FILE}, port ${ES_PORT} is not restricted."
+        return
+    fi
+    local chain="KEEPER-ES" iface ip
+    local match="-p tcp -m conntrack --ctorigdstport ${ES_PORT} --ctdir ORIGINAL"
+    iface=$(ip -o -4 route show default | awk '{print $5; exit}')
+    if [ -z "$iface" ]; then
+        warn "Cannot find the network interface, port ${ES_PORT} is not restricted."
+        return
+    fi
+    sudo iptables -w -N $chain 2>/dev/null
+    sudo iptables -w -F $chain
+    for ip in ${__ES_ALLOWED_IPS__}; do
+        sudo iptables -w -A $chain -s $ip -j RETURN || warn "Cannot allow $ip on port ${ES_PORT}."
+    done
+    sudo iptables -w -A $chain -j DROP
+    sudo iptables -w -C DOCKER-USER -i $iface $match -j $chain >/dev/null 2>&1 \
+        || sudo iptables -w -I DOCKER-USER 1 -i $iface $match -j $chain \
+        || warn "Cannot restrict port ${ES_PORT}."
+}
+
 function start_elastic_container () {
+    protect_elastic_port
     RES=$(get_elastic_container_id)
     if [ -z "$RES" ]; then
         # if not running, but already exists - start
-        RES=$(sudo docker ps -f ancestor=${__ES_IMAGE_NAME__} -aq)
+        RES=$(sudo docker ps -f "name=^/?${ES_CONTAINER}$" -aq)
         if [ -n "$RES" ]; then
             RES=$(sudo docker start $RES)
         # if not exists - run image
@@ -180,16 +212,22 @@ function start_elastic_container () {
             if [ $? -ne 0 ]; then
                 warn "Cannot create Elastic data directory."
             fi
-            RES=$(sudo docker run -d --name es -p 9200:9200 -e "discovery.type=single-node" -e "bootstrap.memory_lock=true" -e "ES_JAVA_OPTS=${__ES_JAVA_OPTS__}" -e "xpack.security.enabled=false" --restart=always -v /opt/seafile-elasticsearch/data:/usr/share/elasticsearch/data -d ${__ES_IMAGE_NAME__})
+            # 0.0.0.0: publish on IPv4 only, DOCKER-USER does not cover the IPv6 listener of docker-proxy
+            RES=$(sudo docker run -d --name ${ES_CONTAINER} -p 0.0.0.0:${ES_PORT}:9200 -e "discovery.type=single-node" -e "bootstrap.memory_lock=true" -e "ES_JAVA_OPTS=${__ES_JAVA_OPTS__}" -e "xpack.security.enabled=false" --restart=always -v /opt/seafile-elasticsearch/data:/usr/share/elasticsearch/data -d ${__ES_IMAGE_NAME__})
         fi
         if [ -z "$RES" ]; then
             warn "Cannot start Elastic container."
         fi
     fi
+    local image
+    image=$(sudo docker inspect -f '{{.Config.Image}}' ${ES_CONTAINER} 2>/dev/null)
+    if [ -n "$image" ] && [ "$image" != "${__ES_IMAGE_NAME__}" ]; then
+        warn "Elastic container runs $image, but the ini names ${__ES_IMAGE_NAME__}. Remove the container (docker rm ${ES_CONTAINER}) to switch."
+    fi
 }
 
 function stop_elastic_container () {
-    RES=$(sudo docker ps -f ancestor=${__ES_IMAGE_NAME__} -q)
+    RES=$(get_elastic_container_id)
     if [ -n "$RES" ]; then
         RES=$(sudo docker stop $RES)
         # if [ -n "$RES" ]; then
