@@ -12,6 +12,8 @@
 # Keys in the instance ini (space separated IPv4 addresses):
 #   ${__FW_NODES__}    KEEPER nodes of this environment
 #   ${__FW_PROXIES__}  HAProxy nodes of this environment (database access)
+#   ${__FW_MONITORING__}  optional, Icinga hosts which check memcached on the
+#                      APP nodes from outside (service "MPCDF MemCached")
 # Port 9200 is not handled here: Docker ports bypass ufw, see keeper-service.sh.
 # Write ini keys only as ${...} in this file, build.py expands all other forms.
 
@@ -27,6 +29,9 @@ function is_ipv4 () { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
 function rules () {
     local ip port cache_vip=${__MEMCACHED_SERVER__%%:*} db_vip=${__DB_HOST__%%:*}
     for ip in ${__FW_NODES__} ${cache_vip}; do echo "allow proto tcp from $ip to any port 11211"; done
+    if [ "${__NODE_TYPE__}" == "APP" ]; then
+        for ip in ${__FW_MONITORING__}; do echo "allow proto tcp from $ip to any port 11211"; done
+    fi
     echo "reject 11211/tcp"
     if [ "${__NODE_TYPE__}" == "APP" ]; then
         for port in 4567 4568 4444; do
@@ -43,7 +48,9 @@ function check () {
     local ip own
     [ "${__NODE_TYPE__}" == "SINGLE" ] && err_and_exit "Not meant for a SINGLE node."
     [ -n "${__FW_NODES__}" ] && [ -n "${__FW_PROXIES__}" ] || err_and_exit "The firewall keys are missing in ${PROPERTIES_FILE}."
-    for ip in ${__FW_NODES__} ${__FW_PROXIES__} ${__MEMCACHED_SERVER__%%:*} ${__DB_HOST__%%:*}; do
+    [ "${__NODE_TYPE__}" == "APP" ] && [ -z "${__FW_MONITORING__}" ] \
+        && warn "No monitoring host configured, the Icinga check of memcached will fail."
+    for ip in ${__FW_NODES__} ${__FW_PROXIES__} ${__FW_MONITORING__} ${__MEMCACHED_SERVER__%%:*} ${__DB_HOST__%%:*}; do
         is_ipv4 "$ip" || err_and_exit "Not an IPv4 address: $ip"
     done
     own=$(hostname -I)
