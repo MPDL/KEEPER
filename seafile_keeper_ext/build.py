@@ -415,6 +415,8 @@ class EnvManager(object):
             'system/keeper.service': _join('/etc', 'systemd', 'system', 'keeper.service'),
             'system/keeper.service@background': _join('/etc', 'systemd', 'system', 'keeper.service'),
             'system/keeper-oos-log.service': _join('/etc', 'systemd', 'system', 'keeper-oos-log.service'),
+            'system/keeper-mount-wait.service': _join('/etc', 'systemd', 'system', 'keeper-mount-wait.service'),
+            'system/mariadb.service.d.10-wait-for-keeper.conf': _join('/etc', 'systemd', 'system', 'mariadb.service.d', '10-wait-for-keeper.conf'),
             'system/keeper-env-vars.sh': _join('/etc', 'profile.d', 'keeper-env-vars.sh'),
             'system/journald.conf': _join('/etc', 'systemd', 'journald.conf'),
             'system/10-rsyslogd-remote.conf': _join('/etc', 'rsyslog.d', '10-rsyslogd-remote.conf'),
@@ -821,6 +823,10 @@ def deploy_system_conf():
         ))
         deploy_file('system/keeper.service', expand=True, skip_backup=True)
         os.chmod(env_mgr.SEAF_EXT_DIR_MAPPING['system/keeper.service'], 0o755)
+        # MariaDB writes its binlog to GPFS: let it wait until /keeper is mounted,
+        # otherwise it fails at boot and KEEPER does not start (APP nodes only)
+        deploy_file('system/keeper-mount-wait.service')
+        deploy_file('system/mariadb.service.d.10-wait-for-keeper.conf')
 
 
     if node_type in ('BACKGROUND', 'SINGLE'):
