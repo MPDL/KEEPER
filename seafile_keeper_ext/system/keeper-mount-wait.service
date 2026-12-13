@@ -1,0 +1,9 @@
+[Unit]
+Description=Wait until GPFS is mounted on /keeper
+After=mmautoload.service gpfs.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=900
+ExecStart=/bin/sh -c 'until mountpoint -q /keeper && [ -d /keeper/mysql/logs ]; do sleep 2; done'
